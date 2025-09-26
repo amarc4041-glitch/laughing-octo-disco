@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Spin & Win - Rainbow Edition (Replica)</title>
+
+  <!-- Google Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    /* Same CSS as before */
+    :root{
+      --bg1: #57d6d9;
+      --bg2: #8b6df8;
+      --card-bg: rgba(12,20,30,0.88);
+      --card-glow: rgba(255,255,255,0.03);
+      --muted: rgba(255,255,255,0.65);
+      --accent1: linear-gradient(90deg,#ff5fbb,#ffb86b);
+      --accent2: linear-gradient(90deg,#8b6df8,#4fd1c5);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;}
+    body{
+      background: linear-gradient(135deg,var(--bg1),var(--bg2));
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:32px;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+    /* (बाकी CSS same hai jo तुमने दिया था) */
+  </style>
+</head>
+<body>
+
+  <div class="card" role="application" aria-label="Spin and Win card">
+    <div class="card-inner">
+      <div class="title">Spin & Win</div>
+      <div class="subtitle">Try your luck — win guaranteed!</div>
+
+      <!-- Wheel area -->
+      <div class="wheel-wrap" aria-hidden="false">
+        <div class="pointer" aria-hidden="true"></div>
+
+        <!-- SVG wheel with 8 segments -->
+        <svg id="wheelSVG" class="wheel-svg" viewBox="0 0 500 500" xmlns="http://www.w3.org/2000/svg" aria-label="Prize wheel">
+          <defs>
+            <filter id="segShadow" x="-50%" y="-50%" width="200%" height="200%">
+              <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#000" flood-opacity="0.35"/>
+            </filter>
+          </defs>
+          <g transform="translate(250,250)" id="wheelSegments"></g>
+          <circle cx="250" cy="250" r="240" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="8"/>
+        </svg>
+        <div class="wheel-center">₹</div>
+      </div>
+
+      <!-- Spin button -->
+      <button id="spinBtn" class="spin-btn" aria-label="Spin button">SPIN</button>
+
+      <div class="claim-banner">Claim your prize by joining channels & adding UPI</div>
+    </div>
+  </div>
+
+  <!-- Result Popup -->
+  <div class="overlay" id="resultOverlay" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+      <h2 id="resultTitle">Congratulations!</h2>
+      <p id="resultMsg">You've won ₹30!</p>
+      <button class="btn-claim" id="openClaimBtn">CLAIM NOW</button>
+    </div>
+  </div>
+
+  <!-- Claim modal -->
+  <div class="overlay" id="claimOverlay" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="claimTitle">
+      <h2 id="claimTitle">Claim Reward</h2>
+      <p style="color:rgba(255,255,255,0.72); margin-bottom:8px">Enter your UPI and join all channels to unlock</p>
+
+      <div style="max-width:380px;margin:0 auto" class="scrollable">
+        <input id="upiInput" class="upi-input" placeholder="yourname@upi" autocomplete="off" />
+
+        <!-- Channels grid -->
+        <div class="claim-grid" id="channelsGrid" aria-label="Channels list"></div>
+
+        <button id="getRewardBtn" class="get-reward" disabled>GET REWARD</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /*******************************
+     * Configuration
+     *******************************/
+    const PRIZES = ['₹30','₹70','₹20','₹100','₹200','₹500','₹150','₹50']; 
+    const COLORS = ['#3b82f6','#ef4444','#10b981','#f97316','#8b5cf6','#ec4899','#06b6d4','#f59e0b'];
+    const CHANNELS = [
+      { id: 'c1', title: 'Demo Channel ✅', required: true }, // Demo channel
+      { id: 'c2', title: 'Channel 2', required: true },
+      { id: 'c3', title: 'Channel 3', required: true },
+      { id: 'c4', title: 'FREE UPI CLAIM', required: false },
+      { id: 'c5', title: 'Channel 5', required: true },
+      { id: 'c6', title: 'Channel 6', required: false },
+      { id: 'c7', title: 'Channel 7', required: false },
+      { id: 'c8', title: 'Channel 8', required: false },
+    ];
+
+    /*******************************
+     * Rest of your spin + claim code
+     *******************************/
+    const wheelGroup = document.querySelector('#wheelSegments');
+    const SEG_COUNT = PRIZES.length;
+    const radius = 200;
+    const inner = 60;
+    const anglePer = 360 / SEG_COUNT;
+
+    function polarToXY(cx, cy, radius, angleDeg) {
+      const a = (angleDeg - 90) * (Math.PI/180);
+      return { x: cx + radius * Math.cos(a), y: cy + radius * Math.sin(a) };
+    }
+
+    for (let i=0;i<SEG_COUNT;i++){
+      const startAngle = i * anglePer;
+      const endAngle = startAngle + anglePer;
+      const p1 = polarToXY(0,0,radius,startAngle);
+      const p2 = polarToXY(0,0,radius,endAngle);
+      const p3 = polarToXY(0,0,inner,endAngle);
+      const p4 = polarToXY(0,0,inner,startAngle);
+
+      const largeArc = anglePer > 180 ? 1 : 0;
+      const d = [
+        `M ${p1.x} ${p1.y}`,
+        `A ${radius} ${radius} 0 ${largeArc} 1 ${p2.x} ${p2.y}`,
+        `L ${p3.x} ${p3.y}`,
+        `A ${inner} ${inner} 0 ${largeArc} 0 ${p4.x} ${p4.y}`,
+        'Z'
+      ].join(' ');
+
+      const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('d',d);
+      path.setAttribute('fill', COLORS[i % COLORS.length]);
+      path.setAttribute('stroke','rgba(0,0,0,0.05)');
+      path.setAttribute('stroke-width','1');
+      path.setAttribute('filter','url(#segShadow)');
+      wheelGroup.appendChild(path);
+
+      const midAngle = startAngle + anglePer/2;
+      const labelPos = polarToXY(0,0,(radius+inner)/2, midAngle);
+      const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+      g.setAttribute('transform', `translate(${labelPos.x},${labelPos.y}) rotate(${midAngle})`);
+
+      const text = document.createElementNS('http://www.w3.org/2000/svg','text');
+      text.setAttribute('x',0);
+      text.setAttribute('y',6);
+      text.setAttribute('fill','rgba(255,255,255,0.95)');
+      text.setAttribute('font-size','18');
+      text.setAttribute('font-weight','700');
+      text.setAttribute('text-anchor','middle');
+      text.setAttribute('font-family','Inter, Arial, sans-serif');
+      text.setAttribute('transform','rotate(90)');
+      text.textContent = PRIZES[i];
+      g.appendChild(text);
+      wheelGroup.appendChild(g);
+    }
+
+    const wheelSVG = document.getElementById('wheelSVG');
+    let isSpinning = false;
+    let currentRotation = 0;
+
+    function spinToRandom() {
+      if (isSpinning) return;
+      isSpinning = true;
+      const baseSpins = 6;
+      const chosenIndex = Math.floor(Math.random() * SEG_COUNT);
+      const targetAngle = (360 - (chosenIndex * anglePer) - (anglePer/2));
+      const extra = Math.random() * (anglePer - 8) - (anglePer/2 - 4);
+      const finalAngle = baseSpins * 360 + targetAngle + extra;
+
+      currentRotation = (currentRotation + finalAngle) % 360;
+      wheelSVG.style.transition = 'transform 4.8s cubic-bezier(.12,.9,.27,1)';
+      wheelSVG.style.transform = `rotate(${currentRotation}deg)`;
+
+      setTimeout(()=>{
+        const normalized = (360 - (currentRotation % 360) + 360) % 360;
+        const idx = Math.floor(((normalized + (anglePer/2)) % 360) / anglePer);
+        const prize = PRIZES[idx % SEG_COUNT];
+        showResult(prize, idx);
+        isSpinning = false;
+      }, 5000);
+    }
+
+    document.getElementById('spinBtn').addEventListener('click', spinToRandom);
+
+    const resultOverlay = document.getElementById('resultOverlay');
+    const claimOverlay = document.getElementById('claimOverlay');
+    const resultMsg = document.getElementById('resultMsg');
+    const openClaimBtn = document.getElementById('openClaimBtn');
+    const channelsGrid = document.getElementById('channelsGrid');
+    const getRewardBtn = document.getElementById('getRewardBtn');
+    const upiInput = document.getElementById('upiInput');
+
+    function showResult(prize) {
+      resultMsg.textContent = `You've won ${prize}!`;
+      resultOverlay.style.display = 'flex';
+      resultOverlay.setAttribute('aria-hidden','false');
+      sessionStorage.setItem('lastPrize', prize);
+    }
+
+    openClaimBtn.addEventListener('click', ()=> {
+      resultOverlay.style.display = 'none';
+      resultOverlay.setAttribute('aria-hidden','true');
+      openClaimModal();
+    });
+
+    function renderChannels() {
+      channelsGrid.innerHTML = '';
+      CHANNELS.forEach(c=>{
+        const div = document.createElement('div');
+        div.className = 'channel';
+        div.tabIndex = 0;
+        div.dataset.id = c.id;
+        div.innerHTML = `<div style="font-size:14px;color:rgba(255,255,255,0.9);margin-bottom:6px">${c.title}</div>
+                         <small style="color:rgba(255,255,255,0.6)">${c.required ? 'Required' : 'Optional'}</small>`;
+        const joined = localStorage.getItem('channel_' + c.id) === '1';
+        if(joined) div.classList.add('checked');
+        div.addEventListener('click', ()=> {
+          const isChecked = div.classList.toggle('checked');
+          localStorage.setItem('channel_' + c.id, isChecked ? '1' : '0');
+          updateGetButton();
+        });
+        channelsGrid.appendChild(div);
+      });
+      updateGetButton();
+    }
+
+    function openClaimModal() {
+      upiInput.value = localStorage.getItem('user_upi') || '';
+      claimOverlay.style.display = 'flex';
+      claimOverlay.setAttribute('aria-hidden','false');
+      renderChannels();
+      claimOverlay.querySelector('.scrollable').scrollTop = 0;
+    }
+
+    function checkChannelsRequirements() {
+      for (const c of CHANNELS) {
+        if (c.required) {
+          if (localStorage.getItem('channel_' + c.id) !== '1') return false;
+        }
+      }
+      return true;
+    }
+    function validateUPI(u) {
+      return typeof u === 'string' && u.length > 4 && u.includes('@');
+    }
+
+    function updateGetButton() {
+      const okChannels = checkChannelsRequirements();
+      const okUpi = validateUPI(upiInput.value);
+      getRewardBtn.disabled = !(okChannels && okUpi);
+    }
+
+    upiInput.addEventListener('input', updateGetButton);
+
+    getRewardBtn.addEventListener('click', ()=>{
+      const upi = upiInput.value.trim();
+      if (!validateUPI(upi)) { alert('Please enter a valid UPI ID'); return; }
+      if (!checkChannelsRequirements()) { alert('Please join all required channels first.'); return; }
+      localStorage.setItem('user_upi', upi);
+      const lastPrize = sessionStorage.getItem('lastPrize') || '₹0';
+      claimOverlay.style.display = 'none';
+      claimOverlay.setAttribute('aria-hidden','true');
+      alert(`Success! You have claimed ${lastPrize}.\nMoney will be sent to ${upi} within 24 hours (demo).`);
+    });
+
+    [resultOverlay,claimOverlay].forEach(ov=>{
+      ov.addEventListener('click', (e)=> {
+        if (e.target === ov) {
+          ov.style.display = 'none';
+          ov.setAttribute('aria-hidden','true');
+        }
+      });
+    });
+
+    // 👇 Demo channel joined by default
+    localStorage.setItem('channel_c1','1');
+    renderChannels();
+
+    document.addEventListener('keydown', (e)=>{
+      if (e.key === 'Enter' && document.activeElement && document.activeElement.classList.contains('channel')) {
+        document.activeElement.click();
+      }
+    });
+  </script>
+</body>
+    </html>
